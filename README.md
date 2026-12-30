@@ -46,6 +46,7 @@ Este repositorio también incluye (o incluirá en una carpeta dedicada):
 
 ## Estructura del proyecto
 
+- `Docs/` — Manual de comandos MIDI/SysEx y archivo HTML de pruebas básicas.
 - `index.html` — Aplicación completa **FP-10 Studio**.
 - `manifest.json` — Configuración PWA para instalación como app.
 - `sw.js` — *Service Worker* para funcionamiento offline.
