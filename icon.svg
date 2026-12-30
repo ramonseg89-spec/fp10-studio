@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#14120e"/>
+  <rect x="64" y="128" width="384" height="256" rx="24" fill="#1e1a14" stroke="#e5ab5d" stroke-width="14"/>
+  <rect x="92" y="156" width="54" height="200" rx="8" fill="#f1ebe0"/>
+  <rect x="156" y="156" width="54" height="200" rx="8" fill="#f1ebe0"/>
+  <rect x="220" y="156" width="54" height="200" rx="8" fill="#f1ebe0"/>
+  <rect x="284" y="156" width="54" height="200" rx="8" fill="#f1ebe0"/>
+  <rect x="348" y="156" width="72" height="200" rx="8" fill="#f1ebe0"/>
+  <rect x="132" y="156" width="36" height="122" rx="6" fill="#14120e"/>
+  <rect x="196" y="156" width="36" height="122" rx="6" fill="#14120e"/>
+  <rect x="324" y="156" width="36" height="122" rx="6" fill="#14120e"/>
+  <text x="256" y="456" text-anchor="middle" fill="#e5ab5d" font-family="Georgia,serif" font-size="44" font-weight="700">FP-10 Studio</text>
+</svg>
