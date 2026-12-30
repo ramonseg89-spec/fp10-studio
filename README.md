@@ -53,6 +53,14 @@ Este repositorio también incluye (o incluirá en una carpeta dedicada):
 
 ---
 
+## Documentación MIDI / SysEx y laboratorio
+
+En la carpeta **[`Docs/`](./Docs/)** encontrarás:
+- El **manual de referencia** con los comandos MIDI y SysEx recopilados y verificados en el Roland FP-10.
+- Un **archivo HTML de prueba** (implementación básica) para experimentar directamente con los comandos y comprobar qué parámetros responden en tu piano.
+
+---
+
 ## Requisitos
 
 - Navegador con soporte **Web MIDI** (recomendado: **Google Chrome** en escritorio o Android).
