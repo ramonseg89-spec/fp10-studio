@@ -1098,7 +1098,11 @@ body.live-stage #stageExitBtn{display:flex}
     });
     p.fx={chMode:'auto',ch:16,toneIdx:10,...p.fx};
   }
-  try{const sv=JSON.parse(localStorage.getItem(LS));if(sv?.presets?.length){st={...st,...sv,set:{limitLayers:true,...st.set,...sv.set}};}}catch{}
+  const LS_BLE='fp10_ble_safe_v1';
+  const loadBle=()=>{try{const b=JSON.parse(localStorage.getItem(LS_BLE));if(b&&typeof b==='object'){if(typeof b.bleSafe==='boolean')st.set.bleSafe=b.bleSafe;if(Number.isFinite(+b.bleDelayMs))st.set.bleDelayMs=Math.max(5,Math.min(80,+b.bleDelayMs));}}catch{}};
+  const saveBle=()=>{try{localStorage.setItem(LS_BLE,JSON.stringify({bleSafe:!!st.set.bleSafe,bleDelayMs:bleBase()}));}catch{}};
+  try{const sv=JSON.parse(localStorage.getItem(LS));if(sv?.set&&typeof sv.set==='object')st.set={limitLayers:true,...st.set,...sv.set};if(sv?.presets?.length){st={...st,...sv,set:{limitLayers:true,...st.set,...sv.set}};}}catch{}
+  loadBle();
   st.presets.forEach(sanitizePreset);
   st.pid=null;
   const save=()=>{try{localStorage.setItem(LS,JSON.stringify(st));}catch{}};
@@ -2084,8 +2088,8 @@ body.live-stage #stageExitBtn{display:flex}
   $('monFilter').onchange=renderMon;
   $('pollIntervalSel').onchange=e=>{hw.pollMs=+e.target.value;if(hw.pollMs>0&&(hw.out||hw.ble))startPoll(1500);else stopPoll();};
   if($('chkPresetVol')) $('chkPresetVol').onchange=e=>{st.set.sendVolOnPreset=e.target.checked;save();};
-  if($('chkBleSafe')) $('chkBleSafe').onchange=e=>{st.set.bleSafe=e.target.checked;document.body.classList.toggle('ble-safe',e.target.checked);if($('slBleDelay'))$('slBleDelay').disabled=!e.target.checked;save();toast(e.target.checked?'Modo Bluetooth seguro ON ('+bleBase()+' ms)':'Modo Bluetooth seguro OFF');};
-  if($('slBleDelay')) $('slBleDelay').oninput=e=>{const v=+e.target.value;st.set.bleDelayMs=v;if($('vlBleDelay'))$('vlBleDelay').textContent=v+' ms';save();};
+  if($('chkBleSafe')) $('chkBleSafe').onchange=e=>{st.set.bleSafe=e.target.checked;document.body.classList.toggle('ble-safe',e.target.checked);if($('slBleDelay'))$('slBleDelay').disabled=!e.target.checked;saveBle();save();toast(e.target.checked?'Modo Bluetooth seguro ON ('+bleBase()+' ms)':'Modo Bluetooth seguro OFF');};
+  if($('slBleDelay')) $('slBleDelay').oninput=e=>{const v=+e.target.value;st.set.bleDelayMs=v;if($('vlBleDelay'))$('vlBleDelay').textContent=v+' ms';saveBle();save();};
   $('btnPollNow').onclick=()=>{if(hw.out||hw.ble){pollPianoParams();toast('Leyendo parámetros del piano...');}else toast('Conecta el piano primero');};
   $('monLimit').onchange=e=>{hw.logLimit=+e.target.value;if(hw.logLimit>0&&hw.logs.length>hw.logLimit)hw.logs.length=hw.logLimit;const mc=$('monCount');if(mc)mc.textContent=hw.logs.length+' msgs';renderMon();};
   $('cmdClr').onclick=()=>{hw.logs=[];$('monCount').textContent='0 msgs';renderMon();};
