@@ -63,7 +63,7 @@ input[type=range]{width:100%;accent-color:var(--ac)}input[type=checkbox]{accent-
 .ed-badge.g{background:var(--acs);color:var(--ac)}
 .ed-badge.c{background:rgba(76,201,240,.14);color:var(--rx)}
 .ed-badge.f{background:rgba(126,231,135,.14);color:var(--ok)}
-main{max-width:1440px;margin:0 auto;padding:18px}.view{display:none}.view.act{display:block}
+main{max-width:1440px;margin:0 auto;padding:18px}.view{display:none}.view.act{display:block}body.ble-safe .view.act{animation:bleFade .22s ease}@keyframes bleFade{from{opacity:.55;transform:translateY(3px)}to{opacity:1;transform:none}}
 .head{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;flex-wrap:wrap;margin-bottom:14px}
 .zone-map{position:relative;border:1px solid var(--bd);border-radius:12px;background:repeating-linear-gradient(-45deg,var(--in),var(--in) 6px,color-mix(in srgb,var(--bd2) 45%,var(--in)) 6px,color-mix(in srgb,var(--bd2) 45%,var(--in)) 12px);margin:10px 0 4px;user-select:none;touch-action:none;overflow:hidden;box-shadow:inset 0 2px 10px rgba(0,0,0,.28)}
 .ztick{position:absolute;top:0;bottom:0;width:1px;background:color-mix(in srgb,var(--bdh) 55%,transparent);pointer-events:none;z-index:1}
@@ -375,6 +375,11 @@ body.live-stage #stageExitBtn{display:flex}
           <div class="b"><small>Auto-leer piano (RQ1)</small><div class="r"><select id="pollIntervalSel"><option value="0">Desactivado</option><option value="10000">Cada 10 s</option><option value="15000" selected>Cada 15 s</option><option value="30000">Cada 30 s</option><option value="60000">Cada 60 s</option></select><button id="btnPollNow" class="pill-sm">Leer ahora</button></div></div>
           <div class="b"><small>Al cambiar de preset</small><label class="r" style="cursor:pointer"><input type="checkbox" id="chkPresetVol"> Enviar volumen (Master / Pre)</label></div>
           <div class="b"><small>Modo Bluetooth seguro</small><label class="r" style="cursor:pointer"><input type="checkbox" id="chkBleSafe"> Envío pausado (BLE / presets completos)</label></div>
+          <div class="c" id="bleDelayRow" style="gap:4px;padding:6px 10px;border-radius:10px;background:var(--in);border:1px solid var(--bd2)">
+            <div class="b"><small>Pausa entre mensajes BLE</small><span id="vlBleDelay" class="mono" style="font-size:11.5px;color:var(--ac)">28 ms</span></div>
+            <input id="slBleDelay" type="range" min="5" max="80" step="1" value="28">
+            <small style="line-height:1.35"><b>Bajar (5–15 ms):</b> más rápido y menos latencia, pero puede perder datos o dejar Split/Dual incompleto. <b>Subir (35–80 ms):</b> más lento al cambiar preset, pero más estable si el Bluetooth corta mensajes. <b>(Por defecto: 28 ms)</b></small>
+          </div>
         </div>
         <div class="box c">
           <div class="b"><strong>2. Teclado de la laptop</strong><button id="btnClrKeys" class="pill-sm">Borrar atajos</button></div>
@@ -710,8 +715,9 @@ body.live-stage #stageExitBtn{display:flex}
   }
   const chN = ch => (ch-1)&0xF;
   const sendCC = (cc,v,d='',ch=4) => send([0xB0|chN(ch),cc,v&0x7F],d);
-  const bleMs = (ms, bleFallback=30) => st.set.bleSafe ? Math.max(bleFallback, ms*8) : ms;
-  const batch = (list,ms=2) => { const step=bleMs(ms,28); list.forEach((m,i)=>send(m.b||m,m.d||'',i*step)); };
+  const bleBase = () => Math.max(5, Math.min(80, +(st.set.bleDelayMs??28)));
+  const bleMs = (ms, bleFallback=28) => st.set.bleSafe ? Math.max(Math.round(bleFallback*(bleBase()/28)), Math.round(ms*(bleBase()/3.5))) : ms;
+  const batch = (list,ms=2) => { const step=st.set.bleSafe ? bleBase() : ms; list.forEach((m,i)=>send(m.b||m,m.d||'',i*step)); };
   const sendRpn = (lsb,dMsb,dLsb=0,ch=4) => { const b=0xB0|chN(ch); batch([[b,101,0],[b,100,lsb],[b,6,dMsb&0x7F],[b,38,dLsb&0x7F],[b,101,127],[b,100,127]]); };
 
   function enviarHandshake(midiOut=hw.out){
@@ -995,8 +1001,8 @@ body.live-stage #stageExitBtn{display:flex}
       {b:gm2Chorus(4,ch.rev??0),d:'Chorus rev'}
     ];
     batch(globals,3);
-    const gDelay=globals.length*bleMs(3,28);
-    const sStep=st.set.bleSafe?45:10;
+    const gDelay=globals.length*(st.set.bleSafe?bleBase():3);
+    const sStep=st.set.bleSafe?Math.round(bleBase()*1.6):10;
     if(p.mode!=='relay'){
       const mainT=TONES_B.find(t=>t.name===h.main);
       if(mainT) setTimeout(()=>sendHwSlotTone(0x07,mainT.b,mainT.name),gDelay+bleMs(55,120));
@@ -1020,7 +1026,7 @@ body.live-stage #stageExitBtn{display:flex}
       },gDelay+bleMs(80,220));
       setTimeout(()=>syncChSynth(4,p.ch4Synth),gDelay+bleMs(160,520));
     }else{
-      const lGap=st.set.bleSafe?420:120;
+      const lGap=st.set.bleSafe?Math.round(bleBase()*15):120;
       getVisibleLayers(p).forEach((l,i)=>setTimeout(()=>syncChSynth(l.ch,l.synth),gDelay+bleMs(160,300)+i*lGap));
       setTimeout(()=>syncChSynth(16,p.ch16Synth),gDelay+bleMs(160,300)+getVisibleLayers(p).length*lGap);
     }
@@ -1312,6 +1318,8 @@ body.live-stage #stageExitBtn{display:flex}
       $('chkLimitLayers').checked=!!st.set.limitLayers;
     if($('chkPresetVol')) $('chkPresetVol').checked=!!st.set.sendVolOnPreset;
     if($('chkBleSafe')) $('chkBleSafe').checked=!!st.set.bleSafe;
+    document.body.classList.toggle('ble-safe',!!st.set.bleSafe);
+    const _bd=bleBase(); if($('slBleDelay')){$('slBleDelay').value=_bd;$('slBleDelay').disabled=!st.set.bleSafe;} if($('vlBleDelay')) $('vlBleDelay').textContent=_bd+' ms';
       $('mixer').innerHTML=vis.map(l=>`<div class="strip ${st.focus.ch===l.ch?'act':''} ${l.mut?'mut':''}" data-ch="${l.ch}">
         <div class="b" style="width:100%"><strong style="display:flex;align-items:center;gap:6px"><span style="width:9px;height:9px;border-radius:50%;background:${zColor(l.ch)};display:inline-block"></span>Ch ${l.ch}</strong>${vis.length>1?'<button data-m="rm" class="pill-sm" title="Quitar capa">×</button>':'<small>Activa</small>'}</div>
         <button data-m="foc" style="width:100%;border-radius:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${l.tone}</button>
@@ -2076,7 +2084,8 @@ body.live-stage #stageExitBtn{display:flex}
   $('monFilter').onchange=renderMon;
   $('pollIntervalSel').onchange=e=>{hw.pollMs=+e.target.value;if(hw.pollMs>0&&(hw.out||hw.ble))startPoll(1500);else stopPoll();};
   if($('chkPresetVol')) $('chkPresetVol').onchange=e=>{st.set.sendVolOnPreset=e.target.checked;save();};
-  if($('chkBleSafe')) $('chkBleSafe').onchange=e=>{st.set.bleSafe=e.target.checked;save();toast(e.target.checked?'Modo Bluetooth seguro ON':'Modo Bluetooth seguro OFF');};
+  if($('chkBleSafe')) $('chkBleSafe').onchange=e=>{st.set.bleSafe=e.target.checked;document.body.classList.toggle('ble-safe',e.target.checked);if($('slBleDelay'))$('slBleDelay').disabled=!e.target.checked;save();toast(e.target.checked?'Modo Bluetooth seguro ON ('+bleBase()+' ms)':'Modo Bluetooth seguro OFF');};
+  if($('slBleDelay')) $('slBleDelay').oninput=e=>{const v=+e.target.value;st.set.bleDelayMs=v;if($('vlBleDelay'))$('vlBleDelay').textContent=v+' ms';save();};
   $('btnPollNow').onclick=()=>{if(hw.out||hw.ble){pollPianoParams();toast('Leyendo parámetros del piano...');}else toast('Conecta el piano primero');};
   $('monLimit').onchange=e=>{hw.logLimit=+e.target.value;if(hw.logLimit>0&&hw.logs.length>hw.logLimit)hw.logs.length=hw.logLimit;const mc=$('monCount');if(mc)mc.textContent=hw.logs.length+' msgs';renderMon();};
   $('cmdClr').onclick=()=>{hw.logs=[];$('monCount').textContent='0 msgs';renderMon();};
