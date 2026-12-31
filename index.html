@@ -374,6 +374,7 @@ body.live-stage #stageExitBtn{display:flex}
           <div class="b"><small>Tema</small><div class="r" id="themeBar"><button data-th="auto">Sistema</button><button data-th="light">Claro</button><button data-th="dark">Oscuro</button></div></div>
           <div class="b"><small>Auto-leer piano (RQ1)</small><div class="r"><select id="pollIntervalSel"><option value="0">Desactivado</option><option value="10000">Cada 10 s</option><option value="15000" selected>Cada 15 s</option><option value="30000">Cada 30 s</option><option value="60000">Cada 60 s</option></select><button id="btnPollNow" class="pill-sm">Leer ahora</button></div></div>
           <div class="b"><small>Al cambiar de preset</small><label class="r" style="cursor:pointer"><input type="checkbox" id="chkPresetVol"> Enviar volumen (Master / Pre)</label></div>
+          <div class="b"><small>Modo Bluetooth seguro</small><label class="r" style="cursor:pointer"><input type="checkbox" id="chkBleSafe"> Envío pausado (BLE / presets completos)</label></div>
         </div>
         <div class="box c">
           <div class="b"><strong>2. Teclado de la laptop</strong><button id="btnClrKeys" class="pill-sm">Borrar atajos</button></div>
@@ -631,8 +632,8 @@ body.live-stage #stageExitBtn{display:flex}
         const match=TONES_B.find(t=>t.b[0]===data[0]&&t.b[1]===data[1]&&t.b[2]===data[2]);
         if(match){
           if(a4===7&&p.hw.main!==match.name){p.hw.main=match.name;changed=true;}
-          else if(a4===10&&p.mode!=='dual'&&p.hw.sec!==match.name){p.hw.sec=match.name;changed=true;}
-          else if(a4===13&&p.mode==='dual'&&p.hw.sec!==match.name){p.hw.sec=match.name;changed=true;}
+          else if(a4===10&&p.mode!=='dual'&&p.hw.splitSec!==match.name){p.hw.splitSec=match.name;p.hw.sec=match.name;changed=true;}
+          else if(a4===13&&p.mode==='dual'&&p.hw.dualSec!==match.name){p.hw.dualSec=match.name;p.hw.sec=match.name;changed=true;}
         }
       }
       else if(a4===0x13&&data.length>=1){ if(p.g.master!==data[0]){p.g.master=data[0];changed=true;} }
@@ -686,7 +687,7 @@ body.live-stage #stageExitBtn{display:flex}
     try{
       if(out && (bytes[0]!==0xF0 || hw.sysexOk)) ts!==null ? out.send(bytes,ts) : out.send(bytes);
       else if(hw.ble){ const fn=()=>blePkts(bytes).forEach(p=>hw.ble.writeValueWithoutResponse(new Uint8Array(p)).catch(()=>{})); delay>0?setTimeout(fn,delay):fn(); }
-    }catch{}
+    }catch(err){ if(err&&err.name!=='NotFoundError') toast('Error BLE: '+(err.message||err.name)); }
   }
   function logMidi(dir, bytes, desc=''){
     const ts=new Date().toTimeString().split(' ')[0];
@@ -709,7 +710,8 @@ body.live-stage #stageExitBtn{display:flex}
   }
   const chN = ch => (ch-1)&0xF;
   const sendCC = (cc,v,d='',ch=4) => send([0xB0|chN(ch),cc,v&0x7F],d);
-  const batch = (list,ms=2) => list.forEach((m,i)=>send(m.b||m,m.d||'',i*ms));
+  const bleMs = (ms, bleFallback=30) => st.set.bleSafe ? Math.max(bleFallback, ms*8) : ms;
+  const batch = (list,ms=2) => { const step=bleMs(ms,28); list.forEach((m,i)=>send(m.b||m,m.d||'',i*step)); };
   const sendRpn = (lsb,dMsb,dLsb=0,ch=4) => { const b=0xB0|chN(ch); batch([[b,101,0],[b,100,lsb],[b,6,dMsb&0x7F],[b,38,dLsb&0x7F],[b,101,127],[b,100,127]]); };
 
   function enviarHandshake(midiOut=hw.out){
@@ -860,7 +862,7 @@ body.live-stage #stageExitBtn{display:flex}
   ];
   const mkP=(id,name,mode,key,ex={})=>({
     id,name,mode,key,muteCh4:true,
-    hw:{main:'Grand Piano 1',mainOct:0,spROct:0,sec:'Acoustic Bass',secOct:0,bal:0,split:54,twin:'Pair',...(ex.hw||{})},
+    hw:{main:'Grand Piano 1',mainOct:0,spROct:0,sec:'Acoustic Bass',splitSec:'Acoustic Bass',dualSec:'Strings 1',secOct:0,bal:0,split:54,twin:'Pair',...(ex.hw||{})},
     g:{brillo:0,brilloX:0,amb:4,master:80,pre:100,tpWO:0,tpUniv:0,ph3d:false,touch:3,...(ex.g||{})},
     chorus:{type:2,rate:64,depth:64,fb:0,rev:0},
     ch4Synth:dSyn(),ch16Synth:dSyn({rev:45}),layers:ex.layers||baseL(),
@@ -949,7 +951,7 @@ body.live-stage #stageExitBtn{display:flex}
     }else{
       const mMap={single:0,split:1,dual:2,twin:3};
       if(mMap[p.mode]!==undefined) send(R([1,0,2,0],[mMap[p.mode]]),'Mode '+p.mode);
-      setTimeout(()=>applyLocalControl(true,100),35);
+      setTimeout(()=>applyLocalControl(true,100),bleMs(35,140));
     }
   }
   function syncChSynth(ch, s){
@@ -993,38 +995,41 @@ body.live-stage #stageExitBtn{display:flex}
       {b:gm2Chorus(4,ch.rev??0),d:'Chorus rev'}
     ];
     batch(globals,3);
+    const gDelay=globals.length*bleMs(3,28);
+    const sStep=st.set.bleSafe?45:10;
     if(p.mode!=='relay'){
       const mainT=TONES_B.find(t=>t.name===h.main);
-      if(mainT) setTimeout(()=>sendHwSlotTone(0x07,mainT.b,mainT.name),55);
+      if(mainT) setTimeout(()=>sendHwSlotTone(0x07,mainT.b,mainT.name),gDelay+bleMs(55,120));
       setTimeout(()=>{
         send(R([1,0,2,0x17],[0x40+(h.mainOct||0)]),'Main Oct='+(h.mainOct||0));
         if(p.mode==='split'){
-          send(R([1,0,2,1],[h.split??54]),'SplitPt='+nn(h.split??54),10);
-          send(R([1,0,2,3],[0x40+(h.bal||0)]),'SplitBal='+(h.bal||0),20);
-          send(R([1,0,2,2],[0x40+(h.secOct||0)]),'SpL Oct='+(h.secOct||0),30);
-          send(R([1,0,2,0x16],[0x40+(h.spROct||0)]),'SpR Oct='+(h.spROct||0),40);
-          const secT=TONES_B.find(t=>t.name===h.sec);
-          if(secT) setTimeout(()=>sendHwSlotTone(0x0A,secT.b,secT.name),50);
+          send(R([1,0,2,1],[h.split??54]),'SplitPt='+nn(h.split??54),sStep);
+          send(R([1,0,2,3],[0x40+(h.bal||0)]),'SplitBal='+(h.bal||0),sStep*2);
+          send(R([1,0,2,2],[0x40+(h.secOct||0)]),'SpL Oct='+(h.secOct||0),sStep*3);
+          send(R([1,0,2,0x16],[0x40+(h.spROct||0)]),'SpR Oct='+(h.spROct||0),sStep*4);
+          const secT=TONES_B.find(t=>t.name===(h.splitSec||h.sec));
+          if(secT) setTimeout(()=>sendHwSlotTone(0x0A,secT.b,secT.name),sStep*5);
         }else if(p.mode==='dual'){
-          send(R([1,0,2,5],[0x40+(h.bal||0)]),'DualBal='+(h.bal||0),10);
-          send(R([1,0,2,4],[0x40+(h.secOct||0)]),'D2 Oct='+(h.secOct||0),20);
-          const secT=TONES_B.find(t=>t.name===h.sec);
-          if(secT) setTimeout(()=>sendHwSlotTone(0x0D,secT.b,secT.name),35);
+          send(R([1,0,2,5],[0x40+(h.bal||0)]),'DualBal='+(h.bal||0),sStep);
+          send(R([1,0,2,4],[0x40+(h.secOct||0)]),'D2 Oct='+(h.secOct||0),sStep*2);
+          const secT=TONES_B.find(t=>t.name===(h.dualSec||h.sec));
+          if(secT) setTimeout(()=>sendHwSlotTone(0x0D,secT.b,secT.name),sStep*3);
         }else if(p.mode==='twin'){
-          send(R([1,0,2,6],[h.twin==='Individual'?1:0]),'Twin '+(h.twin||'Pair'),10);
+          send(R([1,0,2,6],[h.twin==='Individual'?1:0]),'Twin '+(h.twin||'Pair'),sStep);
         }
-      },80);
-      setTimeout(()=>syncChSynth(4,p.ch4Synth),160);
+      },gDelay+bleMs(80,220));
+      setTimeout(()=>syncChSynth(4,p.ch4Synth),gDelay+bleMs(160,520));
     }else{
-      getVisibleLayers(p).forEach((l,i)=>setTimeout(()=>syncChSynth(l.ch,l.synth),160+i*120));
-      setTimeout(()=>syncChSynth(16,p.ch16Synth),160+getVisibleLayers(p).length*120);
+      const lGap=st.set.bleSafe?420:120;
+      getVisibleLayers(p).forEach((l,i)=>setTimeout(()=>syncChSynth(l.ch,l.synth),gDelay+bleMs(160,300)+i*lGap));
+      setTimeout(()=>syncChSynth(16,p.ch16Synth),gDelay+bleMs(160,300)+getVisibleLayers(p).length*lGap);
     }
   }
   function switchPreset(id, view=null){
     panic(true);
     st.pid=id;
     if(view) st.view=view;
-    setTimeout(()=>{const p=cp();syncModeHardware(p);setTimeout(()=>syncPresetAll(p),60);},30);
+    setTimeout(()=>{const p=cp();syncModeHardware(p);setTimeout(()=>syncPresetAll(p),bleMs(60,260));},bleMs(30,120));
     rAll();
   }
   function getFxSourceInfo(p=cp()){
@@ -1275,7 +1280,8 @@ body.live-stage #stageExitBtn{display:flex}
       $('hwSecLbl').textContent=p.mode==='dual'?'Dual Capa 2':p.mode==='twin'?'Twin Izq.':'Split Izq.';
       $('hwSecAddr').textContent=p.mode==='dual'?'02 0D':'02 0A';
       $('hwSecOctLbl').textContent=p.mode==='dual'?'Octava D2 (02 04)':'Octava SpL (02 02)';
-      $('hwSecBtn').innerHTML=`<b>${p.hw.sec}</b> <small>(elegir)</small>`;
+      const curSec=p.mode==='dual'?(p.hw.dualSec||p.hw.sec):(p.hw.splitSec||p.hw.sec);
+      $('hwSecBtn').innerHTML=`<b>${curSec}</b> <small>(elegir)</small>`;
       $('hwSecBtn').classList.toggle('act',st.focus.slot==='second');
       $('hwMainOct').value=p.hw.mainOct; $('hwSpROct').value=p.hw.spROct||0; $('hwSecOct').value=p.hw.secOct;
       $('hwBalKnob').innerHTML=knob('hw.bal',p.mode==='split'?'Split Bal':'Dual Bal',p.hw.bal,-8,8,1,'',1);
@@ -1305,6 +1311,7 @@ body.live-stage #stageExitBtn{display:flex}
       $('chkHookNote').checked=hw.rafagaOpts.hookNote;
       $('chkLimitLayers').checked=!!st.set.limitLayers;
     if($('chkPresetVol')) $('chkPresetVol').checked=!!st.set.sendVolOnPreset;
+    if($('chkBleSafe')) $('chkBleSafe').checked=!!st.set.bleSafe;
       $('mixer').innerHTML=vis.map(l=>`<div class="strip ${st.focus.ch===l.ch?'act':''} ${l.mut?'mut':''}" data-ch="${l.ch}">
         <div class="b" style="width:100%"><strong style="display:flex;align-items:center;gap:6px"><span style="width:9px;height:9px;border-radius:50%;background:${zColor(l.ch)};display:inline-block"></span>Ch ${l.ch}</strong>${vis.length>1?'<button data-m="rm" class="pill-sm" title="Quitar capa">×</button>':'<small>Activa</small>'}</div>
         <button data-m="foc" style="width:100%;border-radius:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${l.tone}</button>
@@ -1317,7 +1324,7 @@ body.live-stage #stageExitBtn{display:flex}
     }
     const isB=st.toneMethod==='B', list=isB?TONES_B:TONES_A, cats=isB?CATS_B:CATS_A;
     if(!cats.includes(st.cat)) st.cat='Todos';
-    const ct=!rel?(st.focus.slot==='second'?p.hw.sec:p.hw.main):(gL(p,st.focus.ch)?.tone||'');
+    const ct=!rel?(st.focus.slot==='second'?(p.mode==='dual'?(p.hw.dualSec||p.hw.sec):(p.hw.splitSec||p.hw.sec)):p.hw.main):(gL(p,st.focus.ch)?.tone||'');
     $('focusLbl').textContent=!rel?`→ ${st.focus.slot==='second'?'Segundo sonido':'Ch 4 Principal'} (recomendado: Método B)`:`→ Ch ${st.focus.ch} (recomendado: Método A)`;
     $('catBar').innerHTML=cats.map(c=>`<button data-cat="${c}" class="pill-sm ${st.cat===c?'act':''}">${c}</button>`).join('');
     const q=st.toneSearch.toLowerCase();
@@ -1706,7 +1713,14 @@ body.live-stage #stageExitBtn{display:flex}
       const p=cp(); p.mode=v;
       st.toneMethod=(v==='relay')?'A':'B';
       st.cat='Todos';
-      setTimeout(()=>syncModeHardware(p),30);
+      setTimeout(()=>{
+        syncModeHardware(p);
+        if(v==='split'||v==='dual'){
+          const sn=v==='dual'?(p.hw.dualSec||p.hw.sec):(p.hw.splitSec||p.hw.sec);
+          const stn=TONES_B.find(t=>t.name===sn);
+          if(stn) setTimeout(()=>sendHwSlotTone(v==='dual'?0x0D:0x0A,stn.b,stn.name),bleMs(65,240));
+        }
+      },30);
       rAll();
     },
     tm:v=>{st.toneMethod=v;st.cat='Todos';rLay();save();},
@@ -1720,7 +1734,7 @@ body.live-stage #stageExitBtn{display:flex}
       const p=cp(), isB=st.toneMethod==='B', t=(isB?TONES_B:TONES_A)[+v]; if(!t) return;
       if(p.mode!=='relay'){
         const isSec=st.focus.slot==='second';
-        p.hw[isSec?'sec':'main']=t.name;
+        if(isSec){ if(p.mode==='dual') p.hw.dualSec=t.name; else p.hw.splitSec=t.name; p.hw.sec=t.name; } else p.hw.main=t.name;
         if(isB){
           const slot=isSec?(p.mode==='dual'?0x0D:0x0A):0x07;
           sendHwSlotTone(slot,t.b,t.name);
@@ -2062,6 +2076,7 @@ body.live-stage #stageExitBtn{display:flex}
   $('monFilter').onchange=renderMon;
   $('pollIntervalSel').onchange=e=>{hw.pollMs=+e.target.value;if(hw.pollMs>0&&(hw.out||hw.ble))startPoll(1500);else stopPoll();};
   if($('chkPresetVol')) $('chkPresetVol').onchange=e=>{st.set.sendVolOnPreset=e.target.checked;save();};
+  if($('chkBleSafe')) $('chkBleSafe').onchange=e=>{st.set.bleSafe=e.target.checked;save();toast(e.target.checked?'Modo Bluetooth seguro ON':'Modo Bluetooth seguro OFF');};
   $('btnPollNow').onclick=()=>{if(hw.out||hw.ble){pollPianoParams();toast('Leyendo parámetros del piano...');}else toast('Conecta el piano primero');};
   $('monLimit').onchange=e=>{hw.logLimit=+e.target.value;if(hw.logLimit>0&&hw.logs.length>hw.logLimit)hw.logs.length=hw.logLimit;const mc=$('monCount');if(mc)mc.textContent=hw.logs.length+' msgs';renderMon();};
   $('cmdClr').onclick=()=>{hw.logs=[];$('monCount').textContent='0 msgs';renderMon();};
