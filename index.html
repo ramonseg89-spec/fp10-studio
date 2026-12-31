@@ -878,7 +878,7 @@ body.live-stage #stageExitBtn{display:flex}
   const DEF=()=>({
     pid:null,view:'v-presets',edCh:4,edSec:'all',focus:{t:'hw',slot:'main'},toneMethod:'B',toneSearch:'',cat:'Todos',
     liveEd:false,metro:false,sus:false,oct:4,bend:8192,mod:0,
-    set:{th:'dark',limitLayers:true,tune28:256,tuneUniv:0,temp:'Equal',tempRoot:0,scale:Array(12).fill(0),curve:'linear',kbOn:true,kbShort:true,kbNotes:true,metroBpm:120,metroVol:6,metroBeat:4,metroTone:0},
+    set:{th:'dark',limitLayers:true,bleSafe:false,bleDelayMs:28,tune28:256,tuneUniv:0,temp:'Equal',tempRoot:0,scale:Array(12).fill(0),curve:'linear',kbOn:true,kbShort:true,kbNotes:true,metroBpm:120,metroVol:6,metroBeat:4,metroTone:0},
     midis:[{id:'m1',name:'Demo_Piano.mid',size:12400,dur:82}],midId:'m1',
     presets:[mkP('p1','Piano Concert','single','1',{faders:[{t:'g',k:'master',lbl:'Master',...EK},{t:'g',k:'brillo',lbl:'Brillo',...EK},{t:'g',k:'amb',lbl:'Ambience',...EK}]}),mkP('p2','Bajo + Piano & Pad','relay','2',{g:{brillo:1,amb:5,master:80}})]
   });
@@ -1558,6 +1558,9 @@ body.live-stage #stageExitBtn{display:flex}
     $('sCurve').value=s.curve; $('kbOn').checked=s.kbOn; $('kbShort').checked=s.kbShort; $('kbNotes').checked=s.kbNotes;
     $('chkLimitLayers').checked=!!st.set.limitLayers;
     $('kbShort').disabled=$('kbNotes').disabled=!s.kbOn;
+    if($('chkBleSafe')) $('chkBleSafe').checked=!!s.bleSafe;
+    document.body.classList.toggle('ble-safe',!!s.bleSafe);
+    {const _bd=bleBase(); if($('slBleDelay')){$('slBleDelay').value=_bd;$('slBleDelay').disabled=!s.bleSafe;} if($('vlBleDelay')) $('vlBleDelay').textContent=_bd+' ms';}
     $('slMetroBpm').value=s.metroBpm; $('vlMetroBpm').textContent=s.metroBpm;
     $('slMetroVol').value=s.metroVol; $('vlMetroVol').textContent=s.metroVol;
     $('selMetroBeat').value=s.metroBeat; $('selMetroTone').value=s.metroTone;
@@ -2088,7 +2091,7 @@ body.live-stage #stageExitBtn{display:flex}
   $('monFilter').onchange=renderMon;
   $('pollIntervalSel').onchange=e=>{hw.pollMs=+e.target.value;if(hw.pollMs>0&&(hw.out||hw.ble))startPoll(1500);else stopPoll();};
   if($('chkPresetVol')) $('chkPresetVol').onchange=e=>{st.set.sendVolOnPreset=e.target.checked;save();};
-  if($('chkBleSafe')) $('chkBleSafe').onchange=e=>{st.set.bleSafe=e.target.checked;document.body.classList.toggle('ble-safe',e.target.checked);if($('slBleDelay'))$('slBleDelay').disabled=!e.target.checked;saveBle();save();toast(e.target.checked?'Modo Bluetooth seguro ON ('+bleBase()+' ms)':'Modo Bluetooth seguro OFF');};
+  if($('chkBleSafe')) $('chkBleSafe').onchange=e=>{st.set.bleSafe=e.target.checked;saveBle();rAll();toast(e.target.checked?'Modo Bluetooth seguro ON ('+bleBase()+' ms)':'Modo Bluetooth seguro OFF');};
   if($('slBleDelay')) $('slBleDelay').oninput=e=>{const v=+e.target.value;st.set.bleDelayMs=v;if($('vlBleDelay'))$('vlBleDelay').textContent=v+' ms';saveBle();save();};
   $('btnPollNow').onclick=()=>{if(hw.out||hw.ble){pollPianoParams();toast('Leyendo parámetros del piano...');}else toast('Conecta el piano primero');};
   $('monLimit').onchange=e=>{hw.logLimit=+e.target.value;if(hw.logLimit>0&&hw.logs.length>hw.logLimit)hw.logs.length=hw.logLimit;const mc=$('monCount');if(mc)mc.textContent=hw.logs.length+' msgs';renderMon();};
